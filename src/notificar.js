@@ -6,7 +6,7 @@ const { spawn } = require('child_process');
 
 // Testes: NFSE_MEI_NOTIFICACOES=<arquivo> grava cada aviso/pergunta (uma linha JSON) em vez de mostrar,
 // e NFSE_MEI_RESPOSTAS="Emitir agora,Depois" responde as perguntas na ordem. Na janela da nota, a resposta
-// pode trazer o valor e se é para guardar: "Emitir=3800=guardar" (valor sem vírgula).
+// pode trazer o valor e opções: "Emitir=3800=guardar" (valor sem vírgula); "naobaixar" desmarca o "abrir a tela para baixar".
 function gravarTeste(evento) {
   fs.appendFileSync(process.env.NFSE_MEI_NOTIFICACOES, JSON.stringify(evento) + '\n');
   if (evento.tipo !== 'pergunta') return null;
@@ -95,7 +95,8 @@ Add-Type -Namespace NfseMei -Name Janela -MemberDefinition '[DllImport("user32.d
 `;
 
 // Janela da nota do mês: valor já preenchido e editável, o botão de emitir mostra o valor que vai sair.
-// Devolve uma linha "posição do botão|valor digitado|1 se é para guardar o valor" (só ASCII, por causa da
+// Devolve uma linha "posição do botão|valor digitado|1 se é para guardar o valor|1 se é para abrir a tela de
+// download depois de emitir" (só ASCII, por causa da
 // codificação do console do PowerShell).
 const NOTA_WINDOWS = `
 Add-Type -AssemblyName System.Windows.Forms
@@ -158,6 +159,12 @@ $guardar.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 12)
 $guardar.Visible = $env:NFSE_VALOR -ne ''
 $guardar.Enabled = $false
 $painel.Controls.Add($guardar)
+$baixar = New-Object Windows.Forms.CheckBox
+$baixar.Text = 'Abrir a tela para baixar o PDF depois de emitir'
+$baixar.AutoSize = $true
+$baixar.Checked = $true
+$baixar.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 12)
+$painel.Controls.Add($baixar)
 if ($env:NFSE_RESUMO) { Rotulo $env:NFSE_RESUMO $null ([Drawing.Color]::DimGray) 10 }
 if ($env:NFSE_ALERTA) { Rotulo $env:NFSE_ALERTA $null ([Drawing.Color]::FromArgb(160, 30, 30)) 10 }
 $botoes = New-Object Windows.Forms.FlowLayoutPanel
@@ -195,7 +202,8 @@ Add-Type -Namespace NfseMei -Name Janela -MemberDefinition '[DllImport("user32.d
 [void][NfseMei.Janela]::ShowWindow($f.Handle, 0)
 [void]$f.ShowDialog()
 $sim = if ($guardar.Checked) { '1' } else { '0' }
-[Console]::Out.Write("$script:escolha|$($caixa.Text.Trim())|$sim")
+$dl = if ($baixar.Checked) { '1' } else { '0' }
+[Console]::Out.Write("$script:escolha|$($caixa.Text.Trim())|$sim|$dl")
 `;
 
 // JXA (JavaScript for Automation) lendo os textos das variáveis de ambiente.
@@ -218,7 +226,7 @@ try {
   if (!r.gaveUp && r.buttonReturned === botoes[0] && env('NFSE_VALOR') && valor !== env('NFSE_VALOR')) {
     try { guardar = app.displayDialog('Usar R$ ' + valor + ' nos próximos meses?', { withTitle: env('NFSE_TITULO'), buttons: ['Só este mês', 'Usar sempre'], defaultButton: 'Só este mês' }).buttonReturned === 'Usar sempre' ? '1' : '0'; } catch (e) { }
   }
-  r.gaveUp ? '' : botoes.indexOf(r.buttonReturned) + '|' + valor + '|' + guardar;
+  r.gaveUp ? '' : botoes.indexOf(r.buttonReturned) + '|' + valor + '|' + guardar + '|1';
 } catch (e) { ''; }`;
 
 function botaoPelaPosicao(botoes, saida) {
@@ -247,12 +255,12 @@ async function perguntar(titulo, texto, botoes, { segundos = Number(process.env.
 }
 
 // Janela da nota do mês com o valor editável. botoes[0] é o de emitir.
-// Devolve { botao, valor, guardar } ou null se fechou/esgotou o tempo/não dá para mostrar.
+// Devolve { botao, valor, guardar, baixar } ou null se fechou/esgotou o tempo/não dá para mostrar.
 async function pedirNota({ titulo, cliente, competencia, valor = '', resumo = '', alerta = '', botoes }, { segundos = Number(process.env.NFSE_MEI_JANELA_SEGUNDOS) || 15 * 60 } = {}) {
   if (process.env.NFSE_MEI_NOTIFICACOES) {
     const r = gravarTeste({ tipo: 'pergunta', titulo, texto: `${cliente} · ${competencia} · R$ ${valor}`, botoes });
-    const [botao, digitado, guardar] = (r || '').split('=');
-    return botoes.includes(botao) ? { botao, valor: digitado ?? valor, guardar: guardar === 'guardar' } : null;
+    const [botao, digitado, ...opcoes] = (r || '').split('=');
+    return botoes.includes(botao) ? { botao, valor: digitado || valor, guardar: opcoes.includes('guardar'), baixar: !opcoes.includes('naobaixar') } : null;
   }
   const env = {
     NFSE_TITULO: titulo, NFSE_CLIENTE: cliente, NFSE_COMPETENCIA: competencia, NFSE_VALOR: valor,
@@ -262,9 +270,9 @@ async function pedirNota({ titulo, cliente, competencia, valor = '', resumo = ''
   let saida = null;
   if (process.platform === 'win32') saida = await rodar('powershell', [...PS, NOTA_WINDOWS], env, espera);
   else if (process.platform === 'darwin') saida = await rodar('osascript', ['-l', 'JavaScript', '-e', NOTA_MAC], env, espera);
-  const m = /^(\d+)\|(.*)\|([01])$/.exec(saida || '');
+  const m = /^(\d+)\|(.*)\|([01])(?:\|([01]))?$/.exec(saida || '');
   const botao = m && botaoPelaPosicao(botoes, m[1]);
-  return botao ? { botao, valor: m[2].trim(), guardar: m[3] === '1' } : null;
+  return botao ? { botao, valor: m[2].trim(), guardar: m[3] === '1', baixar: m[4] !== '0' } : null;
 }
 
 module.exports = { avisar, perguntar, pedirNota };

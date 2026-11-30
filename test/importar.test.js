@@ -24,7 +24,7 @@ test('serviço vem da tela Visualizar da última nota', () => {
 });
 
 test('apelido sugerido: primeira palavra que diz algo, sem acento e sem repetir', () => {
-  assert.strictEqual(apelidoSugerido('HYPEX HOLDING LTDA'), 'hypex');
+  assert.strictEqual(apelidoSugerido('ACME SERVICOS LTDA'), 'acme');
   assert.strictEqual(apelidoSugerido('Padaria São João ME'), 'padaria');
   assert.strictEqual(apelidoSugerido('12.345.678 FULANO DE TAL'), 'fulano');
   assert.strictEqual(apelidoSugerido('ACME LTDA', ['acme']), 'acme2');

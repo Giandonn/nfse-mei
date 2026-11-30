@@ -94,6 +94,7 @@ async function cuidarDasNotas(dep, feito) {
     const resumo = painel.resumoDoAno(cfg, Number(comp.mes.slice(0, 4)), hoje);
     const passaDoLimite = c => resumo.total + c > resumo.limite;
     const automatico = t.mensal.automatico && centavos && !passaDoLimite(centavos) && falhas < MAX_FALHAS;
+    let baixar = false; // abrir a tela de download depois de emitir (opção da janela)
 
     if (!automatico) {
       // Não pergunta de novo a cada rodada: no máximo a cada algumas horas.
@@ -107,8 +108,8 @@ async function cuidarDasNotas(dep, feito) {
       } else if (escolha === 'Pular este mês') {
         (estado.pulado ??= {})[k] = true;
       }
-      if (typeof escolha !== 'number') continue;
-      centavos = escolha;
+      if (typeof escolha?.centavos !== 'number') continue;
+      ({ centavos, baixar } = escolha);
     }
 
     try {
@@ -155,12 +156,16 @@ async function cuidarDasNotas(dep, feito) {
       texto += `\nO e-mail para ${t.email} NÃO foi enviado: o envio não está configurado (nfse-mei abrir → Automação e e-mail).`;
       log(`e-mail não enviado para ${t.email}: envio não configurado`);
     }
+    if (baixar && dep.abrirDownload) {
+      dep.abrirDownload({ chave: res.chave, apelido, competenciaISO: iso(comp.data), centavos, nome });
+      texto += '\nAbri a lista de notas no navegador: na nota, menu ⋮ → Download DANFS-e. Eu guardo o PDF na pasta do mês.';
+    }
     await notificar.avisar(`✅ Nota nº ${numero} emitida`, texto);
     feito.push({ acao: 'emitiu', apelido, chave: res.chave, numero });
   }
 }
 
-// Janela da nota com o valor editável. Devolve os centavos a emitir, o botão de adiar/pular ou null.
+// Janela da nota com o valor editável. Devolve { centavos, baixar } para emitir, o botão de adiar/pular ou null.
 // Valor muito diferente do de costume, ou que passa do limite do MEI, pede confirmação; "Voltar" reabre a janela.
 async function perguntarNota(dep, { apelido, t, comp, centavos, falhas, resumo, passaDoLimite }) {
   const { notificar, log } = dep;
@@ -193,7 +198,7 @@ async function perguntarNota(dep, { apelido, t, comp, centavos, falhas, resumo, 
       dep.guardarValorMensal(apelido, t.mensal.valor);
       log(`valor mensal de ${apelido} passa a ser R$ ${t.mensal.valor}`);
     }
-    return novo;
+    return { centavos: novo, baixar: r.baixar !== false };
   }
   return null;
 }

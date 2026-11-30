@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { ARQUIVO_CONFIG, salvarConfig } = require('./config');
 const { formatarValor, parseValor, cnpjValido, soDigitos } = require('./valores');
-const { hoje: hojeReal, formatarBR, parseBR } = require('./datas');
+const { hoje: hojeReal, formatarBR, parseBR, iso } = require('./datas');
 const cadastro = require('./cadastro');
 
 const PASTA_WEB = path.join(__dirname, 'web');
@@ -255,6 +255,10 @@ function criarServidor(dep = {}) {
         let mensagem = `Nota emitida! Chave ${r.chave}.`;
         if (body.enviarEmail && t.email && cfg.email?.remetente) {
           try { await dep.enviarNota(cfg, body.apelido, r.chave, centavos, body.competencia); mensagem += ` Enviada para ${t.email}.`; } catch (e) { mensagem += ` O e-mail falhou: ${e.message}`; }
+        }
+        if (body.baixar && dep.abrirDownload) {
+          dep.abrirDownload({ chave: r.chave, apelido: body.apelido, competenciaISO: iso(parseBR(body.competencia)) });
+          mensagem += ' Abri a lista de notas: na nota, menu ⋮ → Download DANFS-e (eu guardo o PDF na pasta do mês).';
         }
         return { ok: true, chave: r.chave, mensagem };
       });

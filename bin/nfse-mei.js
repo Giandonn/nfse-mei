@@ -361,7 +361,7 @@ async function emitir(op) {
 
     if (!op.sim) {
       if (op.ver) log('\nPode emitir clicando em "Emitir NFS-e" no Chrome, ou confirmar aqui.');
-      const clicouNoChrome = page.waitForURL(u => /\/DPS\/NFSe$/i.test(u.pathname), { timeout: 0 }).then(() => 'chrome', () => 'erro');
+      const clicouNoChrome = page.waitForURL(portal.ehTelaDaNotaEmitida, { timeout: 0 }).then(() => 'chrome', () => 'erro');
       const resposta = perguntar('\x07\nEmitir agora? (s/N)').then(r => r.toLowerCase());
       const r = await Promise.race([clicouNoChrome, resposta]);
       if (r !== 'chrome' && r !== 's') {
@@ -421,13 +421,15 @@ async function baixarComCaptcha(base, cfg, { chave, competenciaISO, apelido, des
   log(`   2. Na nota ${descricao}: menu ⋮ → Download DANFS-e`);
   log('   3. Marque "Sou humano" → Confirmar. Se quiser o XML, repita com Download XML.');
   log(`\n   Estou vigiando ${pastaDl}: quando o arquivo chegar, guardo em ${path.dirname(destino('pdf'))}`);
-  log('   (Enter para parar de esperar)');
+  // Sem terminal (aberto pela rotina ou pelo painel depois de emitir), não há Enter: só o tempo limite.
+  const comTerminal = process.stdin.isTTY;
+  if (comTerminal) log('   (Enter para parar de esperar)');
   portal.abrirNoNavegadorPadrao(url);
 
   const vigia = vigiarDownloads({ pastaDownloads: pastaDl, chave, tipos, destino, log });
   let relogio;
   const limite = new Promise(res => { relogio = setTimeout(res, 20 * 60 * 1000); });
-  await Promise.race([vigia.promessa, proximaLinha(), limite]);
+  await Promise.race([vigia.promessa, limite, ...(comTerminal ? [proximaLinha()] : [])]);
   clearTimeout(relogio);
   vigia.cancelar();
   const faltou = tipos.filter(t => !vigia.salvos[t]);
@@ -571,6 +573,7 @@ async function abrirPainel(op) {
     log: logArquivo,
     emitir: (dados, { teste }) => real.emitirComoSubprocesso(dados, { teste, log: logArquivo }),
     sincronizar: (cfg, de, ate) => real.sincronizarDoPortal(cfg, de, ate, logArquivo),
+    abrirDownload: nota => real.abrirDownload(nota, { log: logArquivo }),
     testarEmail: cfg => email.testarLogin(cfg, cred.lerCredencial('email').senha),
     emailTeste: async cfg => {
       const r = await email.enviarNota({ ...cfg, email: { ...cfg.email, copiaParaMim: false } }, cred.lerCredencial('email').senha, {

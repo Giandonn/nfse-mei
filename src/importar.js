@@ -22,7 +22,7 @@ function servicoDosCampos(campos) {
 const semAcento = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 const PALAVRAS_VAZIAS = /^(ltda|me|epp|eireli|sa|s\/a|e|de|da|do|das|dos|holding|servicos|comercio|\d+)$/i;
 
-// Apelido curto a partir da razão social ("HYPEX HOLDING LTDA" -> "hypex"), sem repetir os já usados.
+// Apelido curto a partir da razão social ("ACME SERVICOS LTDA" -> "acme"), sem repetir os já usados.
 function apelidoSugerido(nome, usados = []) {
   const palavras = semAcento(String(nome || '')).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
   const base = (palavras.find(p => !PALAVRAS_VAZIAS.test(p) && p.length > 1) || palavras[0] || 'cliente').slice(0, 20);

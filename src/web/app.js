@@ -311,6 +311,7 @@ function formEmitir() {
       ${campo('competencia', 'Competência', comp, { placeholder: 'DD/MM/AAAA', ajuda: '(confira feriados)' })}
     </div>
     <div style="margin-top:8px">${interruptor('enviarEmail', 'Mandar por e-mail para o cliente', 'Se o cliente e o seu e-mail estiverem configurados.', true)}</div>
+    <div>${interruptor('baixar', 'Abrir a tela para baixar o PDF depois de emitir', 'Abre a lista de notas no navegador; o PDF vai sozinho para a pasta do mês.', true)}</div>
     <div class="faixa info">"Testar" faz tudo no portal (login, preencher, conferir) e <b>para antes de emitir</b>. Leva cerca de 1 minuto.</div>
     <span class="erro-campo" data-erro="geral"></span>
     <div class="acoes" style="justify-content:space-between">

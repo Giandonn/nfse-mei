@@ -27,7 +27,7 @@ function pedir(porta, { metodo = 'GET', caminho = '/', cabecalhos = {}, corpo } 
 }
 
 async function subir(extra = {}) {
-  const chamadas = { emitir: [], agenda: [], senhas: [] };
+  const chamadas = { emitir: [], agenda: [], senhas: [], downloads: [] };
   const senhas = { emissor: false, email: false };
   const srv = criarServidor({
     cred: {
@@ -39,6 +39,7 @@ async function subir(extra = {}) {
     agenda: { situacao: () => ({ ligada: chamadas.agenda.at(-1) === true }), ligar: () => { chamadas.agenda.push(true); return 'ligada'; }, desligar: () => { chamadas.agenda.push(false); return 'desligada'; } },
     emitir: async (dados, { teste }) => { chamadas.emitir.push({ ...dados, teste }); return teste ? { ok: true, teste: true } : { ok: true, chave: '3'.repeat(50) }; },
     sincronizar: async () => ({ notas: [] }),
+    abrirDownload: nota => chamadas.downloads.push(nota),
     ...extra,
   });
   const { porta, url } = await srv.iniciar();
@@ -174,6 +175,20 @@ test('emitir: testar não emite; emitir de verdade exige digitar EMITIR', async 
     assert.deepStrictEqual(chamadas.emitir.at(-1), { apelido: 'acme', valor: '3.500,00', competencia: '30/10/2026', teste: false });
     r = await api('POST', '/api/emitir', { apelido: 'naoexiste', valor: 'abc', competencia: '31/02/2026', teste: true });
     assert.deepStrictEqual(Object.keys(r.json.erros).sort(), ['apelido', 'competencia', 'valor']);
+  } finally { await srv.parar(); }
+});
+
+test('emitir: com "abrir a tela para baixar", abre o download da nota emitida (e só dela)', async () => {
+  const { srv, api, chamadas } = await subir();
+  try {
+    await api('POST', '/api/emitir', { apelido: 'acme', valor: '3.500,00', competencia: '30/10/2026', teste: true, baixar: true });
+    assert.strictEqual(chamadas.downloads.length, 0, 'teste não emite, então não há o que baixar');
+    let r = await api('POST', '/api/emitir', { apelido: 'acme', valor: '3.500,00', competencia: '30/10/2026', teste: false, confirmacao: 'EMITIR', baixar: true });
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(chamadas.downloads, [{ chave: '3'.repeat(50), apelido: 'acme', competenciaISO: '2026-10-30' }]);
+    assert.match(r.json.mensagem, /Download DANFS-e/);
+    r = await api('POST', '/api/emitir', { apelido: 'acme', valor: '3.500,00', competencia: '30/10/2026', teste: false, confirmacao: 'EMITIR', baixar: false });
+    assert.strictEqual(chamadas.downloads.length, 1);
   } finally { await srv.parar(); }
 });
 

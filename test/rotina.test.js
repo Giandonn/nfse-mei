@@ -18,19 +18,20 @@ function cenario({ tomadores, hoje, respostas = [], emitir, sincronizar, notasPo
     servico: { municipio: 'São Paulo/SP', codigoTributacaoNacional: '01.01.01', nbs: '115022000', descricao: 'Desenvolvimento' },
     tomadores, email: { remetente: 'eu@exemplo.com' }, ...cfgExtra,
   };
-  const ev = { avisos: [], perguntas: [], janelas: [], emitidas: [], emails: [], guardados: [], urls: [], sincronizou: 0 };
+  const ev = { avisos: [], perguntas: [], janelas: [], emitidas: [], emails: [], guardados: [], urls: [], downloads: [], sincronizou: 0 };
   let numero = 20;
   const dep = {
     cfg, hoje, agora: new Date(hoje.getTime() + 10 * 3600000), estado: {}, log: () => {}, historico, painel,
     notificar: {
       avisar: async (titulo, texto) => { ev.avisos.push({ titulo, texto }); },
       perguntar: async (titulo, texto, botoes) => { ev.perguntas.push({ titulo, texto, botoes }); return respostas.shift() ?? null; },
-      // Resposta da janela da nota: o botão (mantém o valor) ou { botao, valor, guardar }.
+      // Resposta da janela da nota: o botão (mantém o valor) ou { botao, valor, guardar, baixar }.
+      // "Abrir a tela para baixar" vem marcado, como na janela de verdade.
       pedirNota: async janela => {
         ev.janelas.push(janela);
         const r = respostas.shift();
         if (!r) return null;
-        return typeof r === 'string' ? { botao: r, valor: janela.valor, guardar: false } : { guardar: false, ...r };
+        return typeof r === 'string' ? { botao: r, valor: janela.valor, guardar: false, baixar: true } : { guardar: false, baixar: true, ...r };
       },
     },
     sincronizar: sincronizar || (async () => { ev.sincronizou++; if (notasPortal.length) historico.salvarPortal(cfg, notasPortal, hoje, hoje); }),
@@ -44,6 +45,7 @@ function cenario({ tomadores, hoje, respostas = [], emitir, sincronizar, notasPo
     enviarEmail: async d => { if (emailFalha) throw new Error('senha de app recusada'); ev.emails.push(d); },
     guardarValorMensal: (apelido, valor) => ev.guardados.push({ apelido, valor }),
     abrirUrl: url => ev.urls.push(url),
+    abrirDownload: d => ev.downloads.push(d),
   };
   return { dep, ev, cfg };
 }
@@ -170,6 +172,28 @@ test('sem valor fixo: a janela abre com o campo vazio e emite o valor digitado',
   assert.strictEqual(ev.janelas[0].valor, '');
   assert.strictEqual(ev.emitidas[0].valor, '1.250,50');
   assert.strictEqual(ev.perguntas.length, 0, 'sem valor de costume, não há com o que comparar');
+});
+
+test('janela: com "abrir a tela para baixar" marcado, abre o download da nota logo depois de emitir', async () => {
+  const pergunta = () => ({ ...ACME, mensal: { ativo: true, valor: '3.500,00', automatico: false } });
+  let c = cenario({ tomadores: { acme: pergunta() }, hoje: new Date(2026, 9, 30), respostas: ['Emitir'] });
+  await rotina(c.dep);
+  assert.strictEqual(c.ev.downloads.length, 1);
+  assert.strictEqual(c.ev.downloads[0].chave, c.ev.emitidas[0].chave);
+  assert.strictEqual(c.ev.downloads[0].apelido, 'acme');
+  assert.match(c.ev.avisos.find(a => a.titulo.includes('emitida')).texto, /Download DANFS-e/);
+
+  c = cenario({ tomadores: { acme: pergunta() }, hoje: new Date(2026, 9, 30), respostas: [{ botao: 'Emitir', valor: '3.500,00', baixar: false }] });
+  await rotina(c.dep);
+  assert.strictEqual(c.ev.emitidas.length, 1);
+  assert.strictEqual(c.ev.downloads.length, 0, 'desmarcado: não abre');
+});
+
+test('automático: não abre a tela de download (a pessoa pode nem estar no PC)', async () => {
+  const { dep, ev } = cenario({ tomadores: { acme: ACME }, hoje: new Date(2026, 9, 30) });
+  await rotina(dep);
+  assert.strictEqual(ev.emitidas.length, 1);
+  assert.strictEqual(ev.downloads.length, 0);
 });
 
 test('dia escolhido: no dia, cobra a nota do mês anterior com competência no último dia útil dele', async () => {

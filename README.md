@@ -330,11 +330,13 @@ Ela roda escondida todo dia (9h e a cada 2h até 21h, e quando você liga o comp
 
 ```
 ┌─ nfse-mei: nota de outubro ─────────────────────────┐
-│  HYPEX HOLDING LTDA                                 │
+│  ACME SERVICOS LTDA                                 │
 │  Competência: 30/10/2026                            │
 │                                                     │
 │  Valor:  R$ [ 3.500,00      ]                       │
 │          ☐ Usar este valor nos próximos meses       │
+│          ☑ Abrir a tela para baixar o PDF depois    │
+│            de emitir                                │
 │                                                     │
 │  No ano: R$ 38.500,00 de R$ 81.000,00 (48%)         │
 │                                                     │
@@ -344,6 +346,7 @@ Ela roda escondida todo dia (9h e a cada 2h até 21h, e quando você liga o comp
 
 - **Mudar o valor é só digitar.** O botão acompanha ("Emitir R$ 3.800,00"), então você vê o que vai sair antes de clicar. Valor que não dá para ler desliga o botão.
 - **A mudança vale só para esta nota**, a não ser que você marque "Usar este valor nos próximos meses".
+- **Baixar logo em seguida:** com "Abrir a tela para baixar o PDF depois de emitir" marcado (vem marcado), assim que a nota sai ele abre a lista "Notas emitidas" no seu navegador e fica vigiando a pasta Downloads por 20 minutos. Você faz menu ⋮ → Download DANFS-e (o portal exige captcha) e o PDF vai sozinho para a pasta do mês. No painel, "Emitir uma nota" tem a mesma opção. No macOS a janela não tem caixinhas: a tela de download sempre abre.
 - **Erro de digitação:** valor muito diferente do de costume (mais de 50% para cima ou para baixo), ou que passaria do limite do MEI, pede uma confirmação. "Voltar" reabre a janela com o que você digitou.
 - **Fechou sem responder?** Ela volta umas 4 horas depois. "Lembrar amanhã" volta no dia seguinte; "Pular este mês" não volta mais neste mês.
 

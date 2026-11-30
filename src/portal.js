@@ -272,11 +272,14 @@ async function conferirRevisao(page, nota) {
   return { resumo, problemas };
 }
 
+// Tela "A NFS-e foi gerada com sucesso": /DPS/NFSe ou, desde nov/2026, /DPS/NFSe/Index?idr=...
+const ehTelaDaNotaEmitida = u => /\/DPS\/NFSe(\/Index)?\/?$/i.test(u.pathname);
+
 async function emitirEBaixar(page, base, cfg, nota, log) {
   const botao = page.locator('button, a', { hasText: 'Emitir NFS-e' }).last();
   // Aceita tanto o clique vindo do script quanto um clique manual no Chrome.
   if (nota.clicarEmitir) await botao.click();
-  await page.waitForURL(u => /\/DPS\/NFSe$/i.test(u.pathname), { timeout: 15 * MINUTOS });
+  await page.waitForURL(ehTelaDaNotaEmitida, { timeout: 15 * MINUTOS });
   const href = await page.locator('#btnDownloadDANFSE').getAttribute('href');
   const chave = /DANFSe\/(\d{50})/.exec(href || '')?.[1];
   if (!chave) throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Baixe o PDF manualmente.');
@@ -323,4 +326,5 @@ function abrirNoNavegadorPadrao(url) {
 module.exports = {
   AMBIENTES, abrirNavegador, abrirPagina, garantirLogin, preencherPessoas, preencherServico,
   preencherValores, conferirRevisao, emitirEBaixar, linkNotasEmitidas, abrirNoNavegadorPadrao,
+  ehTelaDaNotaEmitida,
 };

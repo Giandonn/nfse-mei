@@ -62,6 +62,16 @@ function emitirComoSubprocesso({ apelido, valor, competencia }, { teste, log }) 
   });
 }
 
+// Abre a lista "Notas emitidas" no navegador e vigia a pasta Downloads (o `nfse-mei baixar` sem
+// terminal), num processo à parte: a rotina termina e ele continua esperando o download por até 20 min.
+function abrirDownload({ chave }, { log = () => {} } = {}) {
+  if (process.env.NFSE_MEI_NAO_ABRIR) return; // usado nos testes
+  const p = spawn(process.execPath, [SCRIPT, 'baixar', chave], { detached: true, stdio: 'ignore', windowsHide: true, env: process.env });
+  p.on('error', e => log(`não consegui abrir o download: ${e.message}`));
+  p.unref();
+  log(`abrindo o download da nota ${chave}`);
+}
+
 async function sincronizarDoPortal(cfg, de, ate, log) {
   const portal = require('./portal');
   const { lerListaDoPortal, salvarPortal } = require('./historico');
@@ -113,6 +123,7 @@ async function executarRotina({ teste = false, eco = false } = {}) {
       },
       guardarValorMensal,
       abrirUrl: url => require('./portal').abrirNoNavegadorPadrao(url),
+      abrirDownload: nota => abrirDownload(nota, { log }),
     });
     salvarEstado(ARQ_ESTADO, estado);
     log(`fim: ${feito.length ? feito.map(f => f.acao + (f.apelido ? `(${f.apelido})` : '')).join(', ') : 'nada a fazer'}`);
@@ -126,4 +137,4 @@ async function executarRotina({ teste = false, eco = false } = {}) {
   }
 }
 
-module.exports = { executarRotina, sincronizarDoPortal, emitirComoSubprocesso, ARQ_LOG, ARQ_ESTADO };
+module.exports = { executarRotina, sincronizarDoPortal, emitirComoSubprocesso, abrirDownload, ARQ_LOG, ARQ_ESTADO };
