@@ -301,7 +301,7 @@ async function emitirEBaixar(page, base, cfg, nota, log) {
   if (nota.clicarEmitir) await botao.click();
   await page.waitForURL(ehTelaDaNotaEmitida, { timeout: 15 * MINUTOS });
   const href = await page.locator('#btnDownloadDANFSE').getAttribute('href');
-  const chave = /DANFSe\/(\d{50})/.exec(href || '')?.[1];
+  const chave = /DANFSe\/(\d{40}[0-9A-Za-z]{10})/.exec(href || '')?.[1];
   if (!chave) throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Baixe o PDF manualmente.');
   log(`Nota emitida! Chave: ${chave}`);
 

@@ -12,8 +12,9 @@ const CABECALHO = 'emitida_em;competencia;tomador;cnpj;valor;chave\n';
 
 // Chave de acesso (50 dígitos): município(7) + ambiente(1) + tipo(1) + CNPJ(14) + número(13) + AAMM(4) + código(10).
 function numeroDaChave(chave) {
-  const d = soDigitos(chave);
-  return d.length === 50 ? String(Number(d.slice(23, 36))) : '';
+  // Desde dez/2026 o código final (10 posições) pode ter letras, ex: ...70000YALD6.
+  const d = String(chave || '').replace(/[^0-9A-Za-z]/g, '');
+  return /^\d{40}[0-9A-Za-z]{10}$/.test(d) ? String(Number(d.slice(23, 36))) : '';
 }
 
 function registrar(cfg, nota, chave, emitidaEm = new Date()) {
@@ -76,7 +77,7 @@ function janelasDe30Dias(de, ate) {
 
 // Uma linha da tabela (atributos do <tr> + textos das colunas) vira uma nota.
 function notaDaLinha(l) {
-  const chave = /\/(\d{50})/.exec(l.link || '')?.[1];
+  const chave = /\/(\d{40}[0-9A-Za-z]{10})/.exec(l.link || '')?.[1];
   if (!chave) return null;
   const [mm, aaaa] = (l.competencia || '').trim().split('/');
   const situacao = l.situacao || '';
