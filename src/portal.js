@@ -42,7 +42,9 @@ async function abrirNavegador({ visivel = false } = {}) {
       console.log(`  ! O portal mostrou um alerta: "${d.message()}"`);
       await d.dismiss();
     });
-    const ctx = { close: async () => { await page.close().catch(() => {}); } };
+    // browser.close() num Chrome conectado só desconecta (não fecha o Chrome da pessoa); sem isso o
+    // processo do nfse-mei fica preso na conexão depois de terminar.
+    const ctx = { close: async () => { await page.close().catch(() => {}); await browser.close().catch(() => {}); } };
     return { ctx, page };
   }
   criarPastaPrivada(PERFIL_CHROME);
