@@ -367,7 +367,7 @@ async function emitir(op) {
         const achada = lidas.find(n => !n.cancelada && n.cnpj === soDigitos(nota.tomador.cnpj) && n.mes === mesComp);
         if (achada) {
           if (!op.teste) throw new Error(repetida(achada));
-          log(`Atenção: ${repetida(achada)}`);
+          if (!local) log(`Atenção: ${repetida(achada)}`); // o histórico já avisou
         }
       }
       await portal.preencherPessoas(page, base, nota, log);
