@@ -75,7 +75,7 @@ function abrirDownload({ chave }, { log = () => {} } = {}) {
 async function sincronizarDoPortal(cfg, de, ate, log) {
   const portal = require('./portal');
   const { lerListaDoPortal, salvarPortal } = require('./historico');
-  if (!require('./credencial').temCredencial()) throw new Error('sem senha guardada: a rotina não consegue entrar no portal (nfse-mei senha)');
+  if (!require('./credencial').temCredencial() && !(await require('./chrome-logado').enderecoCdp())) throw new Error('sem senha guardada: a rotina não consegue entrar no portal (nfse-mei senha)');
   const { ctx, page } = await portal.abrirNavegador();
   try {
     await portal.garantirLogin(page, AMBIENTES[cfg.ambiente], log);

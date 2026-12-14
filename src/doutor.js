@@ -85,7 +85,7 @@ function checarSenha(cred) {
   if (!cred.SUPORTADO) return null;
   return cred.temCredencial()
     ? { ok: true, titulo: 'Senha do emissor: guardada (login automático)' }
-    : { ok: 'aviso', titulo: 'Senha do emissor', detalhe: 'não guardada, o login fica manual', dica: 'Rode: nfse-mei senha' };
+    : { ok: 'aviso', titulo: 'Senha do emissor', detalhe: 'não guardada, o login fica manual', dica: 'Rode: nfse-mei senha (ou, sem senha, entre pelo gov.br: nfse-mei chrome)' };
 }
 
 // Rotina automática: ligada? aponta para esta instalação? tem o que precisa para emitir sozinha?

@@ -28,11 +28,14 @@ function semGerenciadorDeSenhas(perfil) {
 }
 
 // Por padrão o Chrome roda invisível (headless); `visivel` mostra a janela para acompanhar/depurar.
+let usandoChromeLogado = false;
 async function abrirNavegador({ visivel = false } = {}) {
-  // NFSE_MEI_CDP=http://127.0.0.1:9222: usa um Chrome aberto à mão (login gov.br feito por você,
-  // sem captcha de automação). Fechar só fecha a aba do script, nunca o seu Chrome.
-  if (process.env.NFSE_MEI_CDP) {
-    const browser = await chromium.connectOverCDP(process.env.NFSE_MEI_CDP);
+  // Chrome aberto pela pessoa (`nfse-mei chrome` ou NFSE_MEI_CDP): login pelo gov.br sem o captcha
+  // da automação. Fechar só fecha a aba do script, nunca o Chrome dela.
+  const cdp = await require('./chrome-logado').enderecoCdp();
+  usandoChromeLogado = Boolean(cdp);
+  if (cdp) {
+    const browser = await chromium.connectOverCDP(cdp);
     const real = browser.contexts()[0];
     const page = await real.newPage();
     page.on('dialog', async d => {
@@ -117,6 +120,8 @@ async function garantirLogin(page, base, log) {
     if (await falhou.isVisible({ timeout: 5000 }).catch(() => false)) {
       throw new Error('O portal recusou o CNPJ/senha salvos. Rode `nfse-mei senha` para salvar de novo.');
     }
+  } else if (usandoChromeLogado) {
+    log('Entre pelo gov.br na aba que abri no Chrome do nfse-mei. Espero até 10 minutos...');
   } else {
     log('Faça o login no Chrome que abriu. Dica: `nfse-mei senha` guarda a senha do emissor e o login fica automático.');
     log('Espero até 10 minutos...');
@@ -302,7 +307,12 @@ async function emitirEBaixar(page, base, cfg, nota, log) {
   await page.waitForURL(ehTelaDaNotaEmitida, { timeout: 15 * MINUTOS });
   const href = await page.locator('#btnDownloadDANFSE').getAttribute('href');
   const chave = /DANFSe\/(\d{40}[0-9A-Za-z]{10})/.exec(href || '')?.[1];
-  if (!chave) throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Baixe o PDF manualmente.');
+  if (!chave) {
+    // A nota existe: anota assim mesmo, para o `emitir` e a rotina não emitirem outra.
+    require('./historico').registrar(cfg, nota, '');
+    throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Ela ficou anotada no histórico: NÃO rode de novo. '
+      + 'Para completar: `nfse-mei sincronizar` e depois `nfse-mei baixar`.');
+  }
   log(`Nota emitida! Chave: ${chave}`);
 
   const { destinoDaNota } = require('./downloads');

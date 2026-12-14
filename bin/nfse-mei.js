@@ -16,6 +16,7 @@ Uso:
   nfse-mei config                   menu para mudar seus dados, o serviço, os clientes e a senha
   nfse-mei senha [CNPJ]             guarda a senha do emissor (login automático)
   nfse-mei senha apagar             apaga a senha guardada
+  nfse-mei chrome                   abre o Chrome do nfse-mei para entrar pelo gov.br (sem a senha do emissor)
   nfse-mei emitir [opções]          pergunta cliente/valor/competência, preenche e emite
   nfse-mei doutor                   confere se está tudo pronto (Node, Chrome, cadastro, senha, portal)
   nfse-mei baixar [chave]           ajuda a baixar o PDF/XML (padrão: a última nota) e guarda na pasta do mês
@@ -39,6 +40,7 @@ Opções do emitir:
   --competencia <DD/MM/AAAA>  sem a opção: pergunta, sugerindo o último dia útil do mês
   --teste                 preenche tudo e PARA na revisão, sem emitir
   --sim                   não pergunta nada: confirma e emite (exige --valor)
+  --forcar                emite mesmo se já houver nota deste cliente na competência
   --homologacao           usa a Produção Restrita (notas sem valor fiscal)
   --ver                   mostra o Chrome na tela (por padrão roda invisível)
 
@@ -86,7 +88,18 @@ const simOuNao = async (pergunta, padrao) => (await perguntar(`${pergunta} (${pa
 
 async function editarPrestador(cfg) {
   log('VOCÊ (prestador): o CNPJ do seu MEI, o mesmo que você usa para entrar no Emissor Nacional.');
-  cfg.prestadorCnpj = soDigitos(await perguntarValido('Seu CNPJ', cfg.prestadorCnpj, validarCnpj));
+  for (;;) {
+    cfg.prestadorCnpj = soDigitos(await perguntarValido('Seu CNPJ', cfg.prestadorCnpj, validarCnpj));
+    // Um CNPJ válido mas errado (de outra empresa) só apareceria depois, como "senha recusada".
+    if (!process.stdin.isTTY) break; // respostas vindas de script: sem consulta nem pergunta a mais
+    let nome = '';
+    try { ({ nome } = await require('../src/cnpj').consultarCnpj(cfg.prestadorCnpj)); } catch (e) {
+      log(`  (não consegui conferir o nome na Receita: ${e.message})`);
+      break;
+    }
+    if (!nome || (await simOuNao(`  Esse CNPJ é de "${nome}". É o seu MEI?`, 's'))) break;
+    cfg.prestadorCnpj = '';
+  }
   cfg.ambiente = cfg.ambiente || 'producao';
   cfg.pastaNotas = await perguntar('Pasta onde guardar as notas (PDF/XML)', cfg.pastaNotas || '~/Documents/NFSe');
 }
@@ -322,14 +335,41 @@ async function emitir(op) {
   log('');
   if (!op.sim && !op.teste && (await perguntar('Está certo? Posso abrir o portal e preencher? (S/n)', 's')).toLowerCase() === 'n') return;
 
+  // Nunca duas notas para o mesmo cliente na mesma competência sem a pessoa pedir (--forcar).
+  const mesComp = nota.competenciaISO.slice(0, 7);
+  const repetida = n => `Já existe a nota${n.numero ? ` nº ${n.numero}` : ''} de R$ ${formatarValor(n.centavos)} para este cliente `
+    + `na competência ${mesComp.slice(5)}/${mesComp.slice(0, 4)}. Nada foi emitido. Para emitir outra mesmo assim, use --forcar.`;
+  const { jaEmitida } = require('../src/historico');
+  const local = !op.forcar && jaEmitida(cfg, nota.tomador.cnpj, mesComp);
+  if (local) {
+    if (!op.teste) throw new Error(repetida(local));
+    log(`Atenção: ${repetida(local)}\n`);
+  }
+
   const portal = require('../src/portal');
   let ctx, page, revisao;
+  let conferiuPortal = op.forcar;
   // Com o portal sobrecarregado a aba morre, a página vem pela metade ou uma busca falha.
   // Antes do Emitir nada foi enviado, então é seguro fechar tudo e recomeçar do login.
   for (let tentativa = 1; ; tentativa++) {
     ({ ctx, page } = await portal.abrirNavegador({ visivel: op.ver }));
     try {
       await portal.garantirLogin(page, base, log);
+      if (!conferiuPortal) {
+        // A lista do portal pega também as notas feitas à mão ou que falharam no meio.
+        log('Conferindo no portal se a nota deste mês já existe...');
+        const { lerListaDoPortal, salvarPortal } = require('../src/historico');
+        const de = new Date(Number(mesComp.slice(0, 4)), Number(mesComp.slice(5)) - 1, 1);
+        const ate = hojeReal();
+        const lidas = de <= ate ? await lerListaDoPortal(page, base, de, ate, log) : [];
+        if (cfg.ambiente === 'producao') salvarPortal(cfg, lidas, de, ate);
+        conferiuPortal = true;
+        const achada = lidas.find(n => !n.cancelada && n.cnpj === soDigitos(nota.tomador.cnpj) && n.mes === mesComp);
+        if (achada) {
+          if (!op.teste) throw new Error(repetida(achada));
+          log(`Atenção: ${repetida(achada)}`);
+        }
+      }
       await portal.preencherPessoas(page, base, nota, log);
       await portal.preencherServico(page, cfg.servico, log);
       await portal.preencherValores(page, nota, cfg, log);
@@ -337,7 +377,7 @@ async function emitir(op) {
       break;
     } catch (e) {
       // Erros de dado (tomador errado, valor não bate) não melhoram tentando de novo.
-      const erroDeDado = /config diz|esperava|não bate|recusou/i.test(e.message);
+      const erroDeDado = /config diz|esperava|não bate|recusou|Já existe a nota/i.test(e.message);
       if (erroDeDado || tentativa >= 3) {
         revisao = { erro: e };
         break;
@@ -448,8 +488,33 @@ function notaDoHistorico(cfg, chave) {
   const linhas = fs.readFileSync(arq, 'utf8').trim().split(/\r?\n/).slice(1).map(l => l.split(';'));
   const linha = chave ? linhas.find(l => l[5] === chave) : linhas[linhas.length - 1];
   if (!linha) throw new Error(`Chave ${chave} não está no ${arq}.`);
-  const [, competencia, apelido, , valor, ch] = linha;
-  return { chave: ch, apelido, valor, competenciaISO: iso(parseBR(competencia)) };
+  const [, competencia, apelido, cnpj, valor, ch] = linha;
+  const competenciaISO = iso(parseBR(competencia));
+  if (ch) return { chave: ch, apelido, valor, competenciaISO };
+  // Anotada sem chave (a tela do portal mudou): procura a mesma nota na lista lida do portal.
+  const { lerPortal } = require('../src/historico');
+  const achada = (lerPortal(cfg)?.notas || []).find(n => !n.cancelada && soDigitos(n.cnpj) === soDigitos(cnpj)
+    && n.mes === competenciaISO.slice(0, 7) && n.centavos === parseValor(valor));
+  if (!achada) throw new Error('Essa nota foi anotada sem a chave de acesso. Rode `nfse-mei sincronizar` e tente de novo.');
+  return { chave: achada.chave, apelido, valor, competenciaISO };
+}
+
+// Abre o Chrome do nfse-mei para a pessoa entrar pelo gov.br (o captcha recusa o Chrome automatizado).
+// Enquanto ele estiver aberto, emitir/baixar/sincronizar/rotina usam esse Chrome sozinhos.
+async function abrirChromeLogado(op) {
+  const cl = require('../src/chrome-logado');
+  let ambiente = 'producao';
+  try { ambiente = carregarConfig().ambiente || ambiente; } catch { /* sem config ainda */ }
+  if (op.homologacao) ambiente = 'producaorestrita';
+  if (await cl.enderecoCdp()) {
+    log('O Chrome do nfse-mei já está aberto. Se ainda não entrou pelo gov.br, entre nele.');
+    return;
+  }
+  cl.abrirChromeLogado({ url: `${AMBIENTES[ambiente]}/EmissorNacional` });
+  log('Abri o Chrome do nfse-mei (perfil próprio, separado do seu Chrome de sempre).');
+  log('  1. Entre pelo gov.br nessa janela e deixe ela aberta.');
+  log('  2. Em outro terminal: nfse-mei emitir  (ele usa esse Chrome sozinho)');
+  log('  3. Quando terminar, feche essa janela: enquanto aberta, outro programa do computador também pode controlá-la.');
 }
 
 async function sincronizar(anoArg) {
@@ -607,7 +672,7 @@ async function main() {
     allowPositionals: true,
     options: {
       tomador: { type: 'string' }, valor: { type: 'string' }, competencia: { type: 'string' },
-      teste: { type: 'boolean' }, sim: { type: 'boolean' }, homologacao: { type: 'boolean' }, ver: { type: 'boolean' },
+      teste: { type: 'boolean' }, sim: { type: 'boolean' }, forcar: { type: 'boolean' }, homologacao: { type: 'boolean' }, ver: { type: 'boolean' },
       'sem-baixar': { type: 'boolean' }, 'sem-navegador': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -618,6 +683,7 @@ async function main() {
   if (cmd === 'init') return init();
   if (cmd === 'config') return require('fs').existsSync(ARQUIVO_CONFIG) ? menuConfig(carregarConfig()) : init();
   if (cmd === 'emitir') return emitir(op);
+  if (cmd === 'chrome') return abrirChromeLogado(op);
   if (cmd === 'doutor') {
     if (!(await require('../src/doutor').doutor())) process.exitCode = 1;
     return;

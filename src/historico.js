@@ -45,11 +45,16 @@ function lerPortal(cfg) {
 // Junta as duas fontes por chave. O portal manda na situação (cancelada) e traz as notas feitas à mão.
 function todasAsNotas(cfg) {
   const porChave = new Map();
-  for (const n of lerHistorico(cfg)) porChave.set(n.chave, n);
+  for (const n of lerHistorico(cfg)) porChave.set(n.chave || `sem-chave:${n.emitidaEm}`, n);
   const portal = lerPortal(cfg);
   for (const n of portal?.notas || []) {
     const antes = porChave.get(n.chave);
     porChave.set(n.chave, { ...antes, ...n, apelido: antes?.apelido || apelidoDoCnpj(cfg, n.cnpj) || n.nome });
+  }
+  // Nota anotada sem chave (a tela do portal mudou): sai daqui quando o portal traz a mesma nota.
+  const doPortal = [...porChave.values()].filter(n => n.origem === 'portal');
+  for (const [k, n] of porChave) {
+    if (k.startsWith('sem-chave:') && doPortal.some(p => soDigitos(p.cnpj) === soDigitos(n.cnpj) && p.mes === n.mes && p.centavos === n.centavos)) porChave.delete(k);
   }
   return [...porChave.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.numero - b.numero);
 }
