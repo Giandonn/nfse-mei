@@ -472,8 +472,22 @@ Primeiro passo para qualquer problema: rode `nfse-mei doutor`. Ele confere Node,
 | `O CNPJ ... voltou como "X", mas o config diz "Y"` | A razão social do cliente não bate | Corrija `nome` no config (ou o CNPJ) |
 | `A revisão não bate com o esperado` | Algo ficou diferente na tela final | Nada foi emitido. Rode com `--ver` para ver onde |
 | Captcha inválido no gov.br | O gov.br bloqueia navegador automatizado | Use o login por CNPJ + senha do emissor |
+| Captcha inválido no gov.br e sem senha do emissor | O gov.br bloqueia o Chrome aberto pelo script | Abra você mesmo o Chrome do nfse-mei com `--remote-debugging-port=9222`, entre pelo gov.br, deixe aberto e rode com `NFSE_MEI_CDP=http://127.0.0.1:9222` (veja abaixo) |
 
 Quando dá erro, o script salva um print da tela em `ultimo-erro.png`, na mesma pasta do config.
+
+### Entrar pelo gov.br (sem a senha do emissor)
+
+Se você não consegue criar a senha do emissor (o primeiro acesso pede recibo do IRPF), dá para usar um Chrome que **você** abre e loga pelo gov.br. O script só se conecta nele, então o captcha não bloqueia:
+
+```bash
+# macOS: abre o Chrome do perfil do nfse-mei com a porta de depuração (só em 127.0.0.1)
+open -na "Google Chrome" --args --user-data-dir="$HOME/.config/nfse-mei/perfil-chrome" --remote-debugging-port=9222 https://www.nfse.gov.br/EmissorNacional
+# entre pelo gov.br nessa janela, deixe aberta, e em outro terminal:
+NFSE_MEI_CDP=http://127.0.0.1:9222 nfse-mei emitir --teste
+```
+
+O script abre uma aba nova nesse Chrome e, no fim, fecha só essa aba. Feche o Chrome quando terminar: enquanto a porta estiver aberta, outro programa do seu computador também pode controlá-lo.
 
 ## Segurança e privacidade
 

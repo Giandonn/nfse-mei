@@ -29,6 +29,19 @@ function semGerenciadorDeSenhas(perfil) {
 
 // Por padrão o Chrome roda invisível (headless); `visivel` mostra a janela para acompanhar/depurar.
 async function abrirNavegador({ visivel = false } = {}) {
+  // NFSE_MEI_CDP=http://127.0.0.1:9222: usa um Chrome aberto à mão (login gov.br feito por você,
+  // sem captcha de automação). Fechar só fecha a aba do script, nunca o seu Chrome.
+  if (process.env.NFSE_MEI_CDP) {
+    const browser = await chromium.connectOverCDP(process.env.NFSE_MEI_CDP);
+    const real = browser.contexts()[0];
+    const page = await real.newPage();
+    page.on('dialog', async d => {
+      console.log(`  ! O portal mostrou um alerta: "${d.message()}"`);
+      await d.dismiss();
+    });
+    const ctx = { close: async () => { await page.close().catch(() => {}); } };
+    return { ctx, page };
+  }
   criarPastaPrivada(PERFIL_CHROME);
   semGerenciadorDeSenhas(PERFIL_CHROME);
   // Perfil próprio: a sessão do portal fica guardada entre execuções enquanto durar.
@@ -209,6 +222,13 @@ async function preencherPessoas(page, base, nota, log) {
   const comp = page.locator('#DataCompetencia');
   await comp.fill(nota.competencia);
   await comp.press('Tab');
+
+  // Desde dez/2026 o portal pergunta "Você irá emitir esta NFS-e como?" e deixa o tomador
+  // bloqueado até a resposta. Prestador (1) libera o CNPJ e marca o tomador no Brasil.
+  if (await page.locator('#Tomador_Inscricao').isDisabled()) {
+    await clicarRadio(page, 'TipoEmitente', '1');
+    await page.waitForFunction(() => !document.querySelector('#Tomador_Inscricao')?.disabled, null, { timeout: 10000 });
+  }
 
   const doc = page.locator('#Tomador_Inscricao');
   await doc.click();
