@@ -12,8 +12,9 @@ const CABECALHO = 'emitida_em;competencia;tomador;cnpj;valor;chave\n';
 
 // Chave de acesso (50 dígitos): município(7) + ambiente(1) + tipo(1) + CNPJ(14) + número(13) + AAMM(4) + código(10).
 function numeroDaChave(chave) {
-  const d = soDigitos(chave);
-  return d.length === 50 ? String(Number(d.slice(23, 36))) : '';
+  // Desde dez/2026 o código final (10 posições) pode ter letras, ex: ...70000YALD6.
+  const d = String(chave || '').replace(/[^0-9A-Za-z]/g, '');
+  return /^\d{40}[0-9A-Za-z]{10}$/.test(d) ? String(Number(d.slice(23, 36))) : '';
 }
 
 function registrar(cfg, nota, chave, emitidaEm = new Date()) {
@@ -44,11 +45,16 @@ function lerPortal(cfg) {
 // Junta as duas fontes por chave. O portal manda na situação (cancelada) e traz as notas feitas à mão.
 function todasAsNotas(cfg) {
   const porChave = new Map();
-  for (const n of lerHistorico(cfg)) porChave.set(n.chave, n);
+  for (const n of lerHistorico(cfg)) porChave.set(n.chave || `sem-chave:${n.emitidaEm}`, n);
   const portal = lerPortal(cfg);
   for (const n of portal?.notas || []) {
     const antes = porChave.get(n.chave);
     porChave.set(n.chave, { ...antes, ...n, apelido: antes?.apelido || apelidoDoCnpj(cfg, n.cnpj) || n.nome });
+  }
+  // Nota anotada sem chave (a tela do portal mudou): sai daqui quando o portal traz a mesma nota.
+  const doPortal = [...porChave.values()].filter(n => n.origem === 'portal');
+  for (const [k, n] of porChave) {
+    if (k.startsWith('sem-chave:') && doPortal.some(p => soDigitos(p.cnpj) === soDigitos(n.cnpj) && p.mes === n.mes && p.centavos === n.centavos)) porChave.delete(k);
   }
   return [...porChave.values()].sort((a, b) => a.mes.localeCompare(b.mes) || a.numero - b.numero);
 }
@@ -76,7 +82,7 @@ function janelasDe30Dias(de, ate) {
 
 // Uma linha da tabela (atributos do <tr> + textos das colunas) vira uma nota.
 function notaDaLinha(l) {
-  const chave = /\/(\d{50})/.exec(l.link || '')?.[1];
+  const chave = /\/(\d{40}[0-9A-Za-z]{10})/.exec(l.link || '')?.[1];
   if (!chave) return null;
   const [mm, aaaa] = (l.competencia || '').trim().split('/');
   const situacao = l.situacao || '';

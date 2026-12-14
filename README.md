@@ -472,8 +472,24 @@ Primeiro passo para qualquer problema: rode `nfse-mei doutor`. Ele confere Node,
 | `O CNPJ ... voltou como "X", mas o config diz "Y"` | A razão social do cliente não bate | Corrija `nome` no config (ou o CNPJ) |
 | `A revisão não bate com o esperado` | Algo ficou diferente na tela final | Nada foi emitido. Rode com `--ver` para ver onde |
 | Captcha inválido no gov.br | O gov.br bloqueia navegador automatizado | Use o login por CNPJ + senha do emissor |
+| Captcha inválido no gov.br e sem senha do emissor | O gov.br bloqueia o Chrome aberto pelo script | `nfse-mei chrome`, entre pelo gov.br e deixe aberto (veja abaixo) |
+| `Já existe a nota nº X ... para este cliente na competência` | O `emitir` achou, no histórico ou no portal, uma nota deste cliente no mesmo mês | Confira em Notas emitidas. Se for mesmo outra nota, use `--forcar` |
+| `Nota emitida, mas não achei a chave de acesso` | A tela do portal mudou | A nota saiu e ficou anotada: **não rode de novo**. `nfse-mei sincronizar` e depois `nfse-mei baixar` |
 
 Quando dá erro, o script salva um print da tela em `ultimo-erro.png`, na mesma pasta do config.
+
+### Entrar pelo gov.br (sem a senha do emissor)
+
+Se você não consegue criar a senha do emissor (o primeiro acesso pede recibo do IRPF), dá para usar um Chrome que **você** loga pelo gov.br. O captcha do gov.br recusa o Chrome controlado pelo script, mas não esse:
+
+```bash
+nfse-mei chrome     # abre o Chrome do nfse-mei (perfil próprio); entre pelo gov.br e deixe aberto
+nfse-mei emitir     # em outro terminal: usa esse Chrome sozinho, sem pedir login
+```
+
+Enquanto essa janela estiver aberta, `emitir`, `baixar`, `sincronizar` e a rotina usam ela: abrem uma aba nova e, no fim, fecham só essa aba. A porta de depuração escuta só em `127.0.0.1`, mas enquanto ela estiver aberta outro programa do seu computador também pode controlar esse Chrome: feche a janela quando terminar. A sessão do gov.br dura algumas horas; o piloto automático só emite sozinho se a janela estiver aberta e logada na hora.
+
+Para usar um Chrome aberto de outro jeito, aponte direto: `NFSE_MEI_CDP=http://127.0.0.1:9222 nfse-mei emitir`.
 
 ## Segurança e privacidade
 
@@ -524,6 +540,7 @@ Estrutura:
 - `src/datas.js`: último dia útil, dia da nota e feriados nacionais
 - `src/valores.js`: dinheiro e CNPJ
 - `src/credencial.js`: senha no cofre do sistema (DPAPI no Windows, Keychain no macOS)
+- `src/chrome-logado.js`: o Chrome aberto pela pessoa para entrar pelo gov.br (`nfse-mei chrome`)
 - `src/downloads.js`: vigia a pasta Downloads e guarda os arquivos na pasta do mês
 - `src/doutor.js`: checagens do `nfse-mei doutor`
 - `src/config.js`: onde fica cada arquivo

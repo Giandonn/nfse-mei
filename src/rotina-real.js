@@ -53,7 +53,7 @@ function emitirComoSubprocesso({ apelido, valor, competencia }, { teste, log }) 
     p.on('close', codigo => {
       clearTimeout(relogio);
       for (const l of saida.split(/\r?\n/).filter(Boolean)) log(`  | ${l}`);
-      const chave = /Chave:\s*(\d{50})/.exec(saida)?.[1];
+      const chave = /Chave:\s*(\d{40}[0-9A-Za-z]{10})/.exec(saida)?.[1];
       if (teste && /MODO TESTE/.test(saida) && codigo === 0) return resolve({ ok: true, teste: true });
       if (codigo === 0 && chave) return resolve({ ok: true, chave });
       const erro = /Erro:\s*(.+)/.exec(saida)?.[1] || `saiu com código ${codigo}`;
@@ -75,7 +75,7 @@ function abrirDownload({ chave }, { log = () => {} } = {}) {
 async function sincronizarDoPortal(cfg, de, ate, log) {
   const portal = require('./portal');
   const { lerListaDoPortal, salvarPortal } = require('./historico');
-  if (!require('./credencial').temCredencial()) throw new Error('sem senha guardada: a rotina não consegue entrar no portal (nfse-mei senha)');
+  if (!require('./credencial').temCredencial() && !(await require('./chrome-logado').enderecoCdp())) throw new Error('sem senha guardada: a rotina não consegue entrar no portal (nfse-mei senha)');
   const { ctx, page } = await portal.abrirNavegador();
   try {
     await portal.garantirLogin(page, AMBIENTES[cfg.ambiente], log);

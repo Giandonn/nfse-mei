@@ -28,7 +28,25 @@ function semGerenciadorDeSenhas(perfil) {
 }
 
 // Por padrão o Chrome roda invisível (headless); `visivel` mostra a janela para acompanhar/depurar.
+let usandoChromeLogado = false;
 async function abrirNavegador({ visivel = false } = {}) {
+  // Chrome aberto pela pessoa (`nfse-mei chrome` ou NFSE_MEI_CDP): login pelo gov.br sem o captcha
+  // da automação. Fechar só fecha a aba do script, nunca o Chrome dela.
+  const cdp = await require('./chrome-logado').enderecoCdp();
+  usandoChromeLogado = Boolean(cdp);
+  if (cdp) {
+    const browser = await chromium.connectOverCDP(cdp);
+    const real = browser.contexts()[0];
+    const page = await real.newPage();
+    page.on('dialog', async d => {
+      console.log(`  ! O portal mostrou um alerta: "${d.message()}"`);
+      await d.dismiss();
+    });
+    // browser.close() num Chrome conectado só desconecta (não fecha o Chrome da pessoa); sem isso o
+    // processo do nfse-mei fica preso na conexão depois de terminar.
+    const ctx = { close: async () => { await page.close().catch(() => {}); await browser.close().catch(() => {}); } };
+    return { ctx, page };
+  }
   criarPastaPrivada(PERFIL_CHROME);
   semGerenciadorDeSenhas(PERFIL_CHROME);
   // Perfil próprio: a sessão do portal fica guardada entre execuções enquanto durar.
@@ -104,6 +122,8 @@ async function garantirLogin(page, base, log) {
     if (await falhou.isVisible({ timeout: 5000 }).catch(() => false)) {
       throw new Error('O portal recusou o CNPJ/senha salvos. Rode `nfse-mei senha` para salvar de novo.');
     }
+  } else if (usandoChromeLogado) {
+    log('Entre pelo gov.br na aba que abri no Chrome do nfse-mei. Espero até 10 minutos...');
   } else {
     log('Faça o login no Chrome que abriu. Dica: `nfse-mei senha` guarda a senha do emissor e o login fica automático.');
     log('Espero até 10 minutos...');
@@ -210,6 +230,13 @@ async function preencherPessoas(page, base, nota, log) {
   await comp.fill(nota.competencia);
   await comp.press('Tab');
 
+  // Desde dez/2026 o portal pergunta "Você irá emitir esta NFS-e como?" e deixa o tomador
+  // bloqueado até a resposta. Prestador (1) libera o CNPJ e marca o tomador no Brasil.
+  if (await page.locator('#Tomador_Inscricao').isDisabled()) {
+    await clicarRadio(page, 'TipoEmitente', '1');
+    await page.waitForFunction(() => !document.querySelector('#Tomador_Inscricao')?.disabled, null, { timeout: 10000 });
+  }
+
   const doc = page.locator('#Tomador_Inscricao');
   await doc.click();
   await doc.fill('');
@@ -281,8 +308,13 @@ async function emitirEBaixar(page, base, cfg, nota, log) {
   if (nota.clicarEmitir) await botao.click();
   await page.waitForURL(ehTelaDaNotaEmitida, { timeout: 15 * MINUTOS });
   const href = await page.locator('#btnDownloadDANFSE').getAttribute('href');
-  const chave = /DANFSe\/(\d{50})/.exec(href || '')?.[1];
-  if (!chave) throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Baixe o PDF manualmente.');
+  const chave = /DANFSe\/(\d{40}[0-9A-Za-z]{10})/.exec(href || '')?.[1];
+  if (!chave) {
+    // A nota existe: anota assim mesmo, para o `emitir` e a rotina não emitirem outra.
+    require('./historico').registrar(cfg, nota, '');
+    throw new Error('Nota emitida, mas não achei a chave de acesso na tela. Ela ficou anotada no histórico: NÃO rode de novo. '
+      + 'Para completar: `nfse-mei sincronizar` e depois `nfse-mei baixar`.');
+  }
   log(`Nota emitida! Chave: ${chave}`);
 
   const { destinoDaNota } = require('./downloads');
